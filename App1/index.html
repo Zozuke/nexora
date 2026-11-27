@@ -123,14 +123,18 @@ const api={
  async comms(){return live?(await sb.from('communities').select('name').order('name')).data.map(x=>x.name):[...new Set(DS.map(s=>s.community))]},
  async stores(c){return live?(await sb.from('stores').select('id,name,description,image_url,lat,lng').eq('community',c).eq('active',true)).data:DS.filter(s=>s.community===c)},
  async prods(id){if(live){const r=await sb.from('products_public').select('*').eq('store_id',id);if(r.error){console.error('products_public',r.error);throw r.error}return r.data||[]}return DP[id].map((p,i)=>({id:id+i,store_id:id,name:p[0],unit:p[1],price:p[2],emoji:p[3]}))},
- async banners(){return live?(await sb.from('banners').select('title,body').eq('active',true)).data:DB},
+ async banners(c){const l=live?((await sb.from('banners').select('title,body,image_url,community').eq('active',true)).data||[]):DB;return c?l.filter(x=>!x.community||x.community===c):l},
  async settings(){if(!live)return;const{data}=await sb.from('public_settings').select('*');(data||[]).forEach(r=>S.cfg[r.key]=r.value)},
- async km(st){ // distancia POR CALLES (nunca en línea recta)
+ async km(st){ // distancia POR CALLES (nunca en línea recta): API propia y, si falla, OSRM
   if(!S.home)return null;
   if(S.isDemo&&!navigator.onLine)return 2.4;
-  try{const r=await fetch(`${N.ROUTE_API}?inicio=${st.lng},${st.lat}&fin=${S.home.lng},${S.home.lat}`);const d=await r.json();
-   const m=d.features[0].properties.summary?.distance||d.features[0].properties.segments.reduce((a,s)=>a+s.distance,0);return m>0?m/1000:null}
-  catch(e){return S.isDemo?+(1.2+Math.abs(st.lat*7%3)).toFixed(1):null}}
+  const get=async(u,f)=>{try{const ac=new AbortController(),to=setTimeout(()=>ac.abort(),15000);const r=await fetch(u,{signal:ac.signal});clearTimeout(to);const m=f(await r.json());return m>0?m/1000:null}catch(e){return null}};
+  for(let t=0;t<2;t++){
+   const k=await get(`${N.ROUTE_API}?inicio=${st.lng},${st.lat}&fin=${S.home.lng},${S.home.lat}`,d=>d.features[0].properties.summary?.distance||d.features[0].properties.segments.reduce((a,s)=>a+s.distance,0));
+   if(k)return k}
+  const k=await get(`https://router.project-osrm.org/route/v1/driving/${st.lng},${st.lat};${S.home.lng},${S.home.lat}?overview=false`,d=>d.routes[0].distance);
+  if(k)return k;
+  return S.isDemo?+(1.2+Math.abs(st.lat*7%3)).toFixed(1):null}
 };
 // ---------- navegación ----------
 function go(id,m){document.querySelectorAll('.scr').forEach(s=>s.classList.remove('on'));$('s-'+id).classList.add('on');scrollTo(0,0);if(m)mode(m);
@@ -184,8 +188,8 @@ function saveLoc(){const hc=$('homeComm').value.trim();if(hc.length<3)return $('
 async function loadComms(){$('hello').textContent='Hola, '+(S.me?.full_name||'').split(' ')[0]+' 👋 Elige tu comunidad';
  const c=await api.comms();$('commList').innerHTML=c.length?c.map(x=>`<div class="card" onclick="openComm(this.dataset.c)" data-c="${esc(x)}"><div class="im">📍</div><div><h3>${esc(x)}</h3><p>Ver tiendas disponibles</p></div></div>`).join(''):'<p class="sub">Aún no hay comunidades disponibles.</p>'}
 async function openComm(c){S.comm=c;$('stTitle').textContent=c;go('stores');
- const[st,b]=await Promise.all([api.stores(c),api.banners()]);S.stores=st;
- $('ban').innerHTML=b.map(x=>`<div><b>${esc(x.title)}</b><p>${esc(x.body||'')}</p></div>`).join('');
+ const[st,b]=await Promise.all([api.stores(c),api.banners(c)]);S.stores=st;
+ $('ban').innerHTML=b.map(x=>`<div>${adImg(x)}<b>${esc(x.title)}</b><p>${esc(x.body||'')}</p></div>`).join('');
  $('storeList').innerHTML=st.length?st.map(s=>`<div class="card" onclick="openStore('${s.id}')"><div class="im">${s.image_url?`<img src="${esc(s.image_url)}">`:s.emoji||'🏪'}</div><div><h3>${esc(s.name)}</h3><p>${esc(s.description||'')}</p><div class="sf" id="sf-${s.id}"></div></div></div>`).join(''):'<p class="sub">No hay tiendas en esta comunidad todavía.</p>';
  st.forEach(s=>feeFor([s]).then(f=>{const e=$('sf-'+s.id);if(e)e.textContent=f?'🛵 Envío a tu casa: '+money(f.fee):''}))}
 async function openStore(id){S.store=S.stores.find(s=>s.id===id);$('spTitle').textContent=S.store.name;go('store');
@@ -256,7 +260,8 @@ function watchOrders(o){const prev=LS;LS=Object.fromEntries(o.map(x=>[x.id,x.sta
  const nd=o.find(x=>x.status==='delivered'&&x.id in prev&&prev[x.id]!=='delivered');
  if(nd){$('thTxt').innerHTML=`Pedido #${nd.no} · ${money(+nd.items_total+ +nd.delivery_fee)}<br>El repartidor ya marcó tu pedido como pagado. ¡Muchas gracias por tu compra! 💚`;$('thanks').classList.add('on');try{navigator.vibrate&&navigator.vibrate([150,80,150])}catch(e){}}}
 function refresh(){api.orders().then(watchOrders).catch(()=>{});if($('s-orders').classList.contains('on'))renderOrders();else if($('s-order').classList.contains('on'))renderOrder()}
-async function openPromos(){go('promos');const b=await api.banners();$('promoList').innerHTML=b.length?b.map(x=>`<div class="pro"><h3>${esc(x.title)}</h3><p>${esc(x.body||'')}</p></div>`).join(''):'<p class="sub">Pronto verás aquí ofertas y promociones de tu comunidad.</p>'}
+const adImg=x=>x.image_url?`<img src="${esc(x.image_url)}" alt="" style="width:100%;max-height:160px;object-fit:cover;border-radius:12px;margin-bottom:10px;display:block">`:'';
+async function openPromos(){go('promos');const b=await api.banners(S.comm);$('promoList').innerHTML=b.length?b.map(x=>`<div class="pro">${adImg(x)}<h3>${esc(x.title)}</h3><p>${esc(x.body||'')}</p></div>`).join(''):'<p class="sub">Pronto verás aquí ofertas y promociones de tu comunidad.</p>'}
 async function openOrders(){go('orders');await renderOrders()}
 async function renderOrders(){const o=S.orders=await api.orders();$('ordList').innerHTML=o.length?o.map(x=>`<div class="card" onclick="openOrder('${x.id}')"><div class="im">${ST[x.status][0]}</div><div><h3>Pedido #${x.no}</h3><p>${ST[x.status][1]}</p></div><b style="margin-left:auto">${money(+x.items_total+ +x.delivery_fee)}</b></div>`).join(''):'<p class="sub">Aún no has hecho pedidos. ¡Anímate a comprar!</p>'}
 async function openOrder(id){S.cur=id;go('order');await renderOrder()}
