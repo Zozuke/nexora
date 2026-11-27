@@ -1,4 +1,5 @@
-<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
+<!DOCTYPE html><html lang="es"><head>
+<meta name="robots" content="noindex,nofollow"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#06281a"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
 <title>Nexora Admin</title>
@@ -157,7 +158,7 @@ function mkDemo(){
  const now=Date.now(),H=36e5,cfg={...CFG0,support_phone:'5215512345678',pay_methods:[{type:'transfer',label:'Transferencia',detail:'CLABE 0123 4567 8901 2345 67'},{type:'oxxo',label:'Tienda',detail:'Tarjeta 4000 1234 5678 9010'}]};
  let nid=1,uid=()=>'id'+(nid++),pub=1000;
  const U=(role,name,phone,com,x={})=>({id:uid(),public_id:++pub,phone,full_name:name,role,community:com,driver_status:null,blocked:false,online:false,created_at:new Date(now-Math.random()*40*24*H).toISOString(),...x});
- const users=[U('admin','Admin Prueba','5550000004',null),
+ const users=[U('admin','Admin Prueba','2210000099',null),
   U('client','Anita Vásquez López','2311000001','Cuautempan'),U('client','Luis Hernández','2311000002','Tetela'),U('client','María Cruz','2311000003','Totomoxtla'),U('client','Pedro Ramírez','2311000004','Cuautempan'),U('client','Rosa Martínez','2311000005','Tetela'),
   U('seller','Don Chucho','2311000010','Cuautempan'),U('seller','Carnicería Lupita','2311000011','Tetela'),U('seller','Abarrotes Mary','2311000012','Totomoxtla'),U('seller','Tienda Nueva','2311000013','Tetela'),
   U('driver','Carlos Pérez','2311000020','Cuautempan',{driver_status:'approved',vehicle:'Moto',online:true,last_lat:19.936,last_lng:-97.642,last_seen:new Date().toISOString(),ine_path:'x',face_path:'x'}),
@@ -236,7 +237,7 @@ const api={
  async decide(id,ok){if(mock){D.settlements.find(s=>s.id===id).status=ok?'confirmed':'rejected';return}chk(await sb.rpc('admin_confirm_settlement',{p_id:id,p_ok:ok}))},
  async cardPayouts(){if(mock)return D.orders.filter(o=>o.status==='delivered').flatMap(o=>(D.payouts[o.id]||[]).filter(p=>p.method==='card'&&p.status==='pending').map(p=>({...p,order_id:o.id,order:{public_no:o.public_no,status:o.status},store:{name:p.store.name,owner:{full_name:D.stores.find(s=>s.id===p.store_id).owner.full_name,phone:D.stores.find(s=>s.id===p.store_id).owner.phone}}})));
   const r=chk(await sb.from('store_payouts').select('*,store:stores(name,owner:profiles!owner_id(full_name,phone)),order:orders(public_no,status)').eq('status','pending').eq('method','card').limit(200));return r.filter(x=>x.order&&x.order.status==='delivered')},
- async payPayout(oid,sid){if(mock){const p=D.payouts[oid].find(x=>x.store_id===sid);p.status='paid';return}chk(await sb.from('store_payouts').update({status:'paid',paid_at:new Date().toISOString()}).eq('order_id',oid).eq('store_id',sid))},
+ async payPayout(oid,sid){if(mock){const p=D.payouts[oid].find(x=>x.store_id===sid);p.status='paid';return}chk(await sb.rpc('admin_pay_payout',{p_order:oid,p_store:sid}))},
  async stores(){if(mock)return D.stores.map(s=>({...s,n_products:D.products.filter(p=>p.store_id===s.id).length}));
   const[a,b]=await Promise.all([sb.from('stores').select('*,owner:profiles!owner_id(full_name,public_id,phone)').order('created_at',{ascending:false}),sb.from('products').select('store_id')]);
   const c={};chk(b).forEach(p=>c[p.store_id]=(c[p.store_id]||0)+1);return chk(a).map(s=>({...s,n_products:c[s.id]||0}))},
@@ -266,28 +267,28 @@ async function login(){const ph=$('lPh').value.trim().toLowerCase(),pw=$('lPw').
  if(mock){e.textContent='Aún no hay Supabase conectado. Usa el botón amarillo para ver el panel con datos de ejemplo.';return}
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(ph)||pw.length<6){e.textContent='Escribe tu correo y tu contraseña.';return}
  $('lGo').disabled=true;try{await doLogin(ph,pw)}catch(x){e.textContent=x.message==='Invalid login credentials'?'Correo o contraseña incorrectos.':x.message}$('lGo').disabled=false}
-async function doLogin(ph,pw,test){
+async function doLogin(ph,pw){
  let r=await sb.auth.signInWithPassword({email:email(ph),password:pw});
- if(r.error&&test)r=await sb.auth.signUp({email:email(ph),password:pw,options:{data:{phone:ph,full_name:'Admin Prueba'}}});
  if(r.error)throw r.error;
  const{data:p,error}=await sb.from('profiles').select('*').eq('id',r.data.user.id).maybeSingle();
  if(error||!p){await sb.auth.signOut();throw new Error('No se pudo leer tu perfil. ¿Ya ejecutaste nexora.sql completo?')}
- if(p.role!=='admin'){await sb.auth.signOut();throw new Error(test?'La cuenta de prueba no quedó como admin. Vuelve a ejecutar nexora.sql completo (trae el modo prueba del admin) y reintenta.':'Esta cuenta no es de administrador.')}
+ if(p.role!=='admin'){await sb.auth.signOut();throw new Error('Esta cuenta no es de administrador.')}
  S.me=p;await enter()}
 async function logout(){if(live)await sb.auth.signOut();location.hash='';location.reload()}
 function startMock(){D=mkDemo();S.me=D.users[0];enter()}
 (function init(){
  $('lGo').onclick=login;$('lPw').onkeydown=e=>{if(e.key==='Enter')login()};
- if(mock){$('lDemo').textContent='👀 Ver el panel con datos de ejemplo';$('lDemo').onclick=startMock;$('lDemo').classList.remove('hide');
-  $('lHelp').innerHTML='Aún no hay Supabase conectado (config.js). Con el botón amarillo puedes ver el diseño y probar todo con datos de ejemplo.'}
- else{if(N.DEMO){$('lDemo').textContent='🧪 Entrar como admin de prueba';$('lDemo').onclick=async()=>{try{await doLogin(N.TEST.admin,N.TEST.pass,true)}catch(x){$('lErr').textContent=x.message}};$('lDemo').classList.remove('hide')}
-  $('lHelp').innerHTML='Para ser administrador de verdad, en Supabase ejecuta:<br><code>update profiles set role=\'admin\' where email=\'TU_CORREO\';</code>';
+ if(mock){if(N.DEMO){$('lDemo').textContent='👀 Ver el panel con datos de ejemplo';$('lDemo').onclick=startMock;$('lDemo').classList.remove('hide');
+   $('lHelp').innerHTML='Vista previa sin Supabase: solo datos de ejemplo.'}
+  else $('lHelp').innerHTML='Falta configurar <b>config.js</b> (SUPABASE_URL y SUPABASE_ANON_KEY).'}
+ else{
+  $('lHelp').innerHTML='Para ser administrador, en Supabase ejecuta:<br><code>update profiles set role=\'admin\' where email=\'TU_CORREO\';</code>';
   sb.auth.getSession().then(async({data})=>{if(data.session){const{data:p}=await sb.from('profiles').select('*').eq('id',data.session.user.id).maybeSingle();if(p&&p.role==='admin'){S.me=p;enter()}}})}
  if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
 
 // ═══ Navegación ═══
-const V={dash:{t:'Tablero',i:'📊',r:rDash},orders:{t:'Pedidos',i:'🧾',r:rOrders},drivers:{t:'Repartidores',i:'🛵',r:rDrivers},cash:{t:'Caja y depósitos',i:'💵',r:rCash},stores:{t:'Tiendas y productos',i:'🏪',r:rStores},users:{t:'Usuarios',i:'👥',r:rUsers},ads:{t:'Anuncios y promociones',i:'📣',r:rAds},map:{t:'Mapa en vivo',i:'🗺️',r:rMap},chats:{t:'Chats',i:'💬',r:rChats},settings:{t:'Ajustes',i:'⚙️',r:rSettings}};
+const V={dash:{t:'Tablero',i:'📊',r:rDash},orders:{t:'Pedidos',i:'🧾',r:rOrders},drivers:{t:'Repartidores',i:'🛵',r:rDrivers},cash:{t:'Caja y depósitos',i:'💵',r:rCash},stores:{t:'Tiendas y productos',i:'🏪',r:rStores},users:{t:'Usuarios',i:'👥',r:rUsers},ads:{t:'Anuncios y promociones',i:'📣',r:rAds},map:{t:'Mapa en vivo',i:'🗺️',r:rMap},chats:{t:'Chats',i:'💬',r:rChats},finance:{t:'Contabilidad',i:'📒',r:rFinance},payroll:{t:'Empleados y nómina',i:'💼',r:rPayroll},audit:{t:'Historial e incidencias',i:'🛡️',r:rAudit},library:{t:'Biblioteca de imágenes',i:'🖼️',r:rLibrary},settings:{t:'Ajustes',i:'⚙️',r:rSettings}};
 const BADGE={orders:'orders_new',drivers:'drivers_pending',cash:'settle_pending',stores:'stores_pending'};
 function buildNav(){$('nav').innerHTML=Object.entries(V).map(([k,v])=>`<button class="nv" data-v="${k}" onclick="go('${k}')"><i>${v.i}</i>${v.t}<em class="hide" id="b-${k}"></em></button>`).join('')}
 async function loadBadges(){try{const d=await api.dashboard(S.days);S.nav=d;for(const[k,f]of Object.entries(BADGE)){const e=$('b-'+k);if(e){e.textContent=d[f];e.classList.toggle('hide',!d[f])}}return d}catch(e){return null}}
@@ -385,12 +386,69 @@ async function showProof(p){openModal('Comprobante de depósito','<div class="sp
 async function sDec(id,ok){if(!ok&&!confirm('¿Rechazar este depósito? El repartidor seguirá debiendo ese dinero.'))return;try{await api.decide(id,ok);toast(ok?'Depósito confirmado ✔':'Depósito rechazado');draw(true)}catch(e){toast(e.message,1)}}
 async function payOut(i){const p=S._cp[i];if(!confirm(`¿Ya le pagaste ${money(p.amount)} a ${p.store?.name}?`))return;try{await api.payPayout(p.order_id,p.store_id);toast('Marcado como pagado ✔');draw(true)}catch(e){toast(e.message,1)}}
 
+
+// ═══ v9 · CONTABILIDAD, NÓMINA, HISTORIAL Y BIBLIOTECA (requieren Supabase conectado) ═══
+const rpc=async(fn,args)=>chk(await sb.rpc(fn,args||{}));
+const noMock=()=>'<div class="note">Esta sección usa datos reales: conecta Supabase en config.js.</div>';
+const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Mexico_City'});
+const KIND={customer_collection:'Cobrado al cliente (lo tiene el repartidor)',platform_commission:'Comisión de NEXORA',platform_markup:'Extra por producto (NEXORA)',employee_delivery_income:'Ganancia de empleados (es de NEXORA)',driver_earning:'Ganancia de repartidor independiente',store_payout:'Pago a negocio',driver_deposit:'Depósito de repartidor',payroll_payment:'Pago de nómina',employee_advance:'Anticipo a empleado',employee_deduction:'Descuento a empleado',employee_bonus:'Bono a empleado',adjustment:'Ajuste contable'};
+async function rFinance(){if(mock)return noMock();const days=S.fdays||30,k=S.fk||'';
+ const[sm,rows]=await Promise.all([rpc('admin_finance_summary',{p_days:days}),rpc('admin_ledger',{p_limit:300,p_kind:k||null})]);S._lg=rows;
+ const b=sm.by_kind||{},g=x=>+b[x]||0,inc=g('platform_commission')+g('platform_markup')+g('employee_delivery_income'),pay=g('payroll_payment')+g('employee_advance')+g('employee_bonus');
+ return `<div class="tb">${[7,30,90,365].map(d=>`<button class="btn ${d===days?'':'l'} s" onclick="S.fdays=${d};draw(true)">${d===365?'1 año':d+' días'}</button>`).join('')}
+  <select onchange="S.fk=this.value;draw(true)" style="padding:8px;border-radius:10px"><option value="">Todos los movimientos</option>${Object.entries(KIND).map(([a,t])=>`<option value="${a}" ${a===k?'selected':''}>${t}</option>`).join('')}</select>
+  <span style="flex:1"></span><button class="btn l s" onclick="fCsv()">⬇ CSV</button><button class="btn s" onclick="fAdjust()">± Ajuste</button></div>
+ <div class="grid"><div class="card kpi dark"><span>🏦</span><small>Ingresos de NEXORA (${days} días)</small><b>${money(inc)}</b></div>
+  <div class="card kpi"><span>🏪</span><small>Pagado a negocios</small><b>${money(g('store_payout'))}</b></div>
+  <div class="card kpi"><span>🛵</span><small>Ganancias de repartidores independientes</small><b>${money(g('driver_earning'))}</b></div>
+  <div class="card kpi"><span>💼</span><small>Nómina pagada (sueldos + anticipos + bonos)</small><b>${money(pay)}</b></div>
+  <div class="card kpi"><span>💵</span><small>Depósitos confirmados</small><b>${money(g('driver_deposit'))}</b></div></div>
+ <p class="mt" style="margin:0 0 10px">Los movimientos confirmados no se pueden editar ni borrar. Si algo está mal, registra un <b>ajuste</b> con su motivo.</p>
+ ${tbl(['Fecha','Movimiento','#Monto','Pedido','Persona / negocio','Nota'],rows.map(r=>`<tr><td>${dt(r.created_at)}</td><td>${esc(KIND[r.kind]||r.kind)}</td><td class="n"><b>${(+r.amount<0?'−':'')+money(Math.abs(r.amount))}</b></td><td>${r.order_no?'#'+r.order_no:'—'}</td><td>${esc(r.store_name||r.employee_name||r.driver_name||'—')}</td><td>${esc(r.memo||'')}</td></tr>`))}`}
+function fCsv(){csv('libro-contable.csv',(S._lg||[]).map(r=>({fecha:r.created_at,movimiento:KIND[r.kind]||r.kind,monto:r.amount,pedido:r.order_no||'',persona:r.store_name||r.employee_name||r.driver_name||'',nota:r.memo||''})))}
+async function fAdjust(){const a=prompt('Monto del ajuste en pesos (negativo para restar):');if(a===null)return;const n=+a;if(!n)return toast('Escribe un monto válido',1);const m=prompt('Motivo del ajuste (obligatorio):');if(m===null)return;
+ try{await rpc('admin_ledger_adjust',{p_amount:n,p_memo:m});toast('Ajuste registrado ✔');draw(true)}catch(e){toast(e.message,1)}}
+
+async function rPayroll(){if(mock)return noMock();const r=await rpc('admin_payroll_summary');S._ps=r;
+ return `<p class="mt">Asistencia, sueldos, anticipos, descuentos y pagos de tus empleados. El historial se conserva aunque dejen de trabajar. Para contratar a alguien, ábrelo en <b>Repartidores</b>.</p>
+ ${tbl(['ID','Empleado','Estado','#Sueldo diario','#Días trabajados','#Saldo de sueldo','#Te debe en efectivo'],r.map(e=>`<tr class="c" onclick="openEmp('${e.employee_id}')"><td><b>${pid(e.public_id)}</b></td><td>${esc(e.full_name)}</td><td>${e.employed?'<span class="pill">Contratado</span>':'<span class="pill g">Ya no trabaja</span>'}</td><td class="n">${money(e.daily_wage)}</td><td class="n">${e.days_worked}</td><td class="n"><b>${money(e.balance)}</b></td><td class="n">${money(e.owed_cash)}</td></tr>`))}`}
+async function openEmp(id){const e=(S._ps||[]).find(x=>x.employee_id===id);if(!e)return;openModal(esc(e.full_name),'<div class="spin"></div>',true);
+ try{const[at,en]=await Promise.all([rpc('admin_attendance_list',{p_emp:id,p_days:31}),rpc('admin_payroll_entries',{p_emp:id,p_limit:60})]);
+ const AS={present:'Asistió',late:'Retardo',absent:'Faltó',rest:'Descanso',vacation:'Vacaciones'},EK={advance:'Anticipo',deduction:'Descuento',bonus:'Bono',payment:'Pago de sueldo'};
+ $('mdc').innerHTML=`<div class="mh"><h3>${esc(e.full_name)}</h3><button onclick="closeModal()">✕</button></div>
+ <div class="grid"><div class="card kpi"><small>Sueldos ganados</small><b>${money(e.wages)}</b></div><div class="card kpi"><small>Bonos</small><b>${money(e.bonus)}</b></div><div class="card kpi"><small>Anticipos + descuentos</small><b>−${money(+e.advances+ +e.deductions)}</b></div><div class="card kpi"><small>Ya pagado</small><b>${money(e.paid)}</b></div><div class="card kpi dark"><small>Saldo por pagarle</small><b>${money(e.balance)}</b></div></div>
+ <h3 style="margin:10px 0 6px">Registrar asistencia</h3><div class="tb"><input type="date" id="aDay" value="${today()}" max="${today()}"><select id="aSt">${Object.entries(AS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select><input id="aNote" placeholder="Nota (opcional)"><button class="btn s" onclick="empAtt('${id}')">Guardar</button></div>
+ <h3 style="margin:10px 0 6px">Anticipo, descuento, bono o pago</h3><div class="tb"><select id="pK"><option value="payment">Pago de sueldo</option><option value="advance">Anticipo</option><option value="deduction">Descuento</option><option value="bonus">Bono</option></select><input id="pA" type="number" min="1" step="1" placeholder="Monto $"><input id="pN" placeholder="Nota"><button class="btn s" onclick="empPay('${id}')">Registrar</button></div>
+ <h3 style="margin:10px 0 6px">Últimos movimientos</h3>${tbl(['Fecha','Tipo','#Monto','Nota'],en.map(x=>`<tr><td>${dt(x.created_at)}</td><td>${EK[x.kind]||x.kind}</td><td class="n">${money(x.amount)}</td><td>${esc(x.note||'')}</td></tr>`))}
+ <h3 style="margin:14px 0 6px">Asistencia (últimos 31 días)</h3>${tbl(['Día','Estado','#Sueldo','Nota'],at.map(x=>`<tr><td>${x.day}</td><td>${AS[x.status]||x.status}</td><td class="n">${money(x.wage)}</td><td>${esc(x.note||'')}</td></tr>`))}`}catch(x){closeModal();toast(x.message,1)}}
+async function empAtt(id){try{await rpc('admin_attendance_set',{p_emp:id,p_day:$('aDay').value,p_status:$('aSt').value,p_note:$('aNote').value||null});toast('Asistencia guardada ✔');await draw(true);openEmp(id)}catch(e){toast(e.message,1)}}
+async function empPay(id){const a=+$('pA').value;if(!(a>0))return toast('Escribe un monto válido',1);if(!confirm('¿Registrar '+money(a)+'? Quedará en el libro contable y no se puede borrar.'))return;
+ try{await rpc('admin_payroll_add',{p_emp:id,p_kind:$('pK').value,p_amount:a,p_note:$('pN').value||null});toast('Registrado ✔');await draw(true);openEmp(id)}catch(e){toast(e.message,1)}}
+
+const ACT={set_driver_status:'Cambió estado de repartidor',update_profile:'Editó un usuario',ban_user:'Bloqueó a un usuario',unban_user:'Desbloqueó a un usuario',delete_user:'Borró un usuario',order_cancel:'Canceló un pedido',order_release:'Liberó un pedido',order_assign:'Asignó repartidor',order_deliver:'Marcó entregado',hire_employee:'Contrató empleado',end_employment:'Terminó contratación',ledger_adjustment:'Ajuste contable',resolve_incident:'Resolvió incidencia',order_change:'Cambio en pedido',insert:'Creó',update:'Modificó',delete:'Borró'};
+const INC={retraso:'Retraso',producto_faltante:'Producto faltante',producto_equivocado:'Producto equivocado',cliente_ausente:'Cliente ausente',direccion_incorrecta:'Dirección incorrecta',pago:'Problema de pago',otro:'Otro',cancelado_por_cliente:'Cancelado por el cliente',cancelado_por_admin:'Cancelado por admin',cancelado_tras_recoger:'Cancelado después de recoger',liberado_por_repartidor:'Liberado por el repartidor',liberado_por_admin:'Liberado por admin',reasignado:'Reasignado'};
+async function rAudit(){if(mock)return noMock();const src=S.asrc||'';const[inc,log]=await Promise.all([rpc('admin_incidents',{p_only_open:true}),rpc('admin_audit',{p_limit:250,p_source:src||null})]);
+ return `<h3 style="margin:0 0 8px">⚠️ Incidencias de pedidos sin resolver</h3>
+ ${inc.length?tbl(['Fecha','Pedido','Incidencia','Quién','Detalle',''],inc.map(i=>`<tr><td>${dt(i.created_at)}</td><td>#${i.order_no}</td><td><b>${esc(INC[i.kind]||i.kind)}</b></td><td>${esc(i.reporter)} <span class="mt">(${esc(i.reporter_role||'')})</span></td><td>${esc(i.detail||'')}</td><td class="n"><button class="btn s" onclick="incOk('${i.id}')">Resuelta</button></td></tr>`)):'<div class="note ok">No hay incidencias pendientes.</div>'}
+ <div class="tb" style="margin-top:22px"><h3 style="margin:0;flex:1">🛡️ Historial de acciones y cambios financieros</h3>${[['','Todo'],['admin','Admin'],['finance','Finanzas']].map(([v,t])=>`<button class="btn ${v===src?'':'l'} s" onclick="S.asrc='${v}';draw(true)">${t}</button>`).join('')}</div>
+ ${tbl(['Fecha','Quién','Acción','Sobre','Detalle'],log.map(a=>{const d=a.detail?JSON.stringify(a.detail):'';return `<tr><td>${dt(a.at)}</td><td>${esc(a.actor_name)}</td><td>${esc(ACT[a.action]||a.action)}</td><td>${esc(a.target||'')}</td><td title="${esc(d)}" style="max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.slice(0,140))}</td></tr>`}))}`}
+async function incOk(id){try{await rpc('admin_resolve_incident',{p_id:id});toast('Marcada como resuelta ✔');draw(true)}catch(e){toast(e.message,1)}}
+
+async function rLibrary(){if(mock)return noMock();const rows=chk(await sb.from('image_library').select('*').order('name'));S._lb=rows;
+ return `<div class="tb"><p class="mt" style="flex:1">Imágenes que los negocios pueden elegir al crear sus productos. Agrégalas aquí, sin tocar código.</p><button class="btn" onclick="libAdd()">+ Agregar imagen</button></div>
+ <div class="grid">${rows.map(x=>`<div class="card" style="text-align:center;${x.active?'':'opacity:.5'}">${img(x.url,'🖼️')}<br><b>${esc(x.name)}</b><br><span class="mt">${esc(x.category||'')}</span><div style="margin-top:8px;display:flex;gap:6px;justify-content:center"><button class="btn l s" onclick="libToggle('${x.id}',${!x.active})">${x.active?'Ocultar':'Mostrar'}</button><button class="btn red s" onclick="libDel('${x.id}')">Borrar</button></div></div>`).join('')||'<div class="note">Aún no hay imágenes en la biblioteca.</div>'}</div>`}
+function libAdd(){openModal('Agregar imagen','<input id="lbN" placeholder="Nombre (ej. Jitomate)" style="width:100%;margin-bottom:8px"><input id="lbC" placeholder="Categoría (opcional)" style="width:100%;margin-bottom:8px"><input id="lbF" type="file" accept="image/*" style="width:100%;margin-bottom:12px"><button class="btn" onclick="libSave()">Guardar</button>')}
+async function libSave(){const n=$('lbN').value.trim(),f=$('lbF').files[0];if(n.length<2||!f)return toast('Escribe el nombre y elige una foto',1);
+ try{const url=await api.upload(f);chk(await sb.from('image_library').insert({name:n,url,category:$('lbC').value.trim()||null}));closeModal();toast('Imagen agregada ✔');draw(true)}catch(e){toast(e.message,1)}}
+async function libToggle(id,on){try{chk(await sb.from('image_library').update({active:on}).eq('id',id));draw(true)}catch(e){toast(e.message,1)}}
+async function libDel(id){if(!confirm('¿Borrar esta imagen de la biblioteca?'))return;try{chk(await sb.from('image_library').delete().eq('id',id));draw(true)}catch(e){toast(e.message,1)}}
+
 // ═══ TIENDAS Y PRODUCTOS ═══
 async function rStores(){const all=await api.stores(),f=all.filter(s=>S.sf==='all'||(S.sf==='pending'&&!s.approved)||(S.sf==='active'&&s.approved&&s.active)||(S.sf==='off'&&s.approved&&!s.active));S._st=all;
- return `<div class="tb">${[['pending','Por aprobar',all.filter(s=>!s.approved).length],['active','Activas',all.filter(s=>s.approved&&s.active).length],['off','Pausadas',all.filter(s=>s.approved&&!s.active).length],['all','Todas',all.length]].map(([k,l,n])=>`<span class="chip ${S.sf===k?'on':''}" onclick="S.sf='${k}';draw(true)">${l} · ${n}</span>`).join('')}</div>
- ${tbl(['','Negocio','Comunidad','Dueño','#Productos','Cobra con','Estado'],f.map(s=>`<tr class="c" onclick="openStore('${s.id}')"><td>${img(s.image_url)}</td><td><b>${esc(s.name)}</b><br><span class="mt">${esc((s.description||'').slice(0,50))}</span></td><td>${esc(s.community)}</td><td>${esc(s.owner?.full_name||'—')}</td><td class="n">${s.n_products}</td><td>${s.accepts_cash?'💵 ':''}${s.accepts_card?'💳':''}</td><td>${!s.approved?'<span class="pill y">Por aprobar</span>':s.active?'<span class="pill">Activa</span>':'<span class="pill g">Pausada</span>'}</td></tr>`))}`}
+ return `<div class="tb">${[['pending','Suspendidas',all.filter(s=>!s.approved).length],['active','Activas',all.filter(s=>s.approved&&s.active).length],['off','Pausadas',all.filter(s=>s.approved&&!s.active).length],['all','Todas',all.length]].map(([k,l,n])=>`<span class="chip ${S.sf===k?'on':''}" onclick="S.sf='${k}';draw(true)">${l} · ${n}</span>`).join('')}</div>
+ ${tbl(['','Negocio','Comunidad','Dueño','#Productos','Cobra con','Estado'],f.map(s=>`<tr class="c" onclick="openStore('${s.id}')"><td>${img(s.image_url)}</td><td><b>${esc(s.name)}</b><br><span class="mt">${esc((s.description||'').slice(0,50))}</span></td><td>${esc(s.community)}</td><td>${esc(s.owner?.full_name||'—')}</td><td class="n">${s.n_products}</td><td>${s.accepts_cash?'💵 ':''}${s.accepts_card?'💳':''}</td><td>${!s.approved?'<span class="pill r">Suspendida</span>':s.active?'<span class="pill">Activa</span>':'<span class="pill g">Pausada</span>'}</td></tr>`))}`}
 async function openStore(id){const s=(S._st||await api.stores()).find(x=>x.id===id);if(!s)return;S._sid=id;openModal(esc(s.name),'<div class="spin"></div>',true);const pr=await api.products(id),c=S.cfg;
- $('mdc').innerHTML=`<div class="mh"><h3>${esc(s.name)} ${!s.approved?'<span class="pill y">Por aprobar</span>':s.active?'<span class="pill">Activa</span>':'<span class="pill g">Pausada</span>'}</h3><button onclick="closeModal()">✕</button></div>
+ $('mdc').innerHTML=`<div class="mh"><h3>${esc(s.name)} ${!s.approved?'<span class="pill r">Suspendida</span>':s.active?'<span class="pill">Activa</span>':'<span class="pill g">Pausada</span>'}</h3><button onclick="closeModal()">✕</button></div>
  <div style="display:flex;gap:12px;align-items:center">${img(s.image_url)}<span class="mt">Dueño: <b>${esc(s.owner?.full_name||'—')}</b> · ${esc(s.owner?.phone||'')}</span><span style="margin-left:auto" class="acts">${wa(s.owner?.phone)}${gmap(s.lat,s.lng)}</span></div>
  <div class="g2" style="margin:0"><div><label class="f">Nombre</label><input id="sN" value="${esc(s.name)}"><label class="f">Comunidad</label><input id="sC" value="${esc(s.community)}"></div><div><label class="f">Descripción</label><textarea id="sD" rows="3">${esc(s.description||'')}</textarea></div></div>
  <div class="acts" style="margin-top:8px"><label><input type="checkbox" id="sCash" ${s.accepts_cash?'checked':''}> 💵 Efectivo</label><label><input type="checkbox" id="sCard" ${s.accepts_card?'checked':''}> 💳 Tarjeta</label></div>
@@ -470,8 +528,8 @@ async function rSettings(){const c=S.cfg=await api.settings(),m=c.delivery_mode,
  <div class="card" id="c4"><h3>🏦 Ganancia de Nexora en el envío</h3>${row('Porcentaje del envío','Se descuenta de lo que gana el repartidor. Al repartidor se le pide depositar “lo de la plataforma”, sin mencionar comisión.',nf('platform_pct',c.platform_pct,' %'))}<button class="btn" onclick="saveCard('c4')">💾 Guardar</button></div>
  <div class="card" id="c5"><h3>🛵 Reglas de repartidores</h3>
   ${row('Radio para ver solicitudes','Km desde donde está el repartidor',nf('driver_radius_km',c.driver_radius_km,' km'))}${row('Pedidos activos a la vez','',nf('driver_max_active',c.driver_max_active))}${row('Límite de deuda','Si debe más, no puede aceptar pedidos',nf('debt_limit',c.debt_limit,' $'))}${row('Hora de corte de la jornada','Después de esta hora (madrugada) el dinero del día anterior ya es “vencido”',nf('settle_cutoff_hour',c.settle_cutoff_hour,' h'))}
-  ${row('Contar depósitos “en revisión”','Si está encendido, el repartidor puede seguir trabajando mientras confirmas su depósito',tg('trust_pending',c.trust_pending))}${row('Aprobar repartidores automáticamente','Apagado = tú revisas su INE y rostro',tg('auto_approve_drivers',c.auto_approve_drivers))}${row('Confirmar depósitos automáticamente','Solo para pruebas',tg('auto_confirm_settlements',c.auto_confirm_settlements))}<button class="btn" onclick="saveCard('c5')">💾 Guardar</button></div>
- <div class="card" id="c6"><h3>🏪 Tiendas y soporte</h3>${row('Aprobar tiendas automáticamente','Apagado = apareces en “por aprobar”',tg('auto_approve_stores',c.auto_approve_stores))}
+  <button class="btn" onclick="saveCard('c5')">💾 Guardar</button></div>
+ <div class="card" id="c6"><h3>🏪 Tiendas y soporte</h3>
   ${row('WhatsApp de soporte','Con lada, ej. 522311234567',`<input data-k="support_phone" data-t="s" value="${esc(c.support_phone||'')}" style="width:170px" inputmode="numeric">`)}<button class="btn" onclick="saveCard('c6')">💾 Guardar</button></div>
  <div class="card" id="c7" style="grid-column:1/-1"><h3>🏦 Formas en que el repartidor te deposita</h3><p class="mt">Lo más fácil posible: transferencia, tienda de conveniencia, QR, banco…</p><div id="pays">${(c.pay_methods||[]).map(payRow).join('')}</div>
   <div class="acts"><button class="btn l s" onclick="$('pays').insertAdjacentHTML('beforeend',payRow({type:'transfer',label:'',detail:'',image:''}))">➕ Agregar forma de pago</button><button class="btn" onclick="saveCard('c7')">💾 Guardar</button></div></div></div>`}
@@ -502,6 +560,8 @@ async function saveCard(id){const el=$(id);let o={};
 window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(S.me&&V[h]&&h!==S.view)go(h)});
 </script><div id="nxMode" style="display:none;position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:99999;background:#ffc233;color:#3a2e00;font:700 12px system-ui;padding:5px 14px;border-radius:20px;box-shadow:0 2px 10px #0004;pointer-events:none;white-space:nowrap"></div>
 <script>(function(){var e=document.getElementById('nxMode'),N=window.NEXORA||{},live=!!(N.SUPABASE_URL&&N.SUPABASE_ANON_KEY);
-function t(){var m='';if(!live)m='⚠️ MODO EJEMPLO · datos falsos, no se guarda nada';else try{if(String(S.me.phone||'').indexOf('555000000')===0)m='🧪 CUENTA DE PRUEBA'}catch(x){}
+function t(){var m='';if(!live)m='⚠️ MODO EJEMPLO · datos falsos, no se guarda nada';
 e.textContent=m;e.style.display=m?'block':'none'}t();setInterval(t,1500)})()</script>
+<div id="nxOff" style="display:none;position:fixed;left:0;right:0;top:0;z-index:99999;background:#b3261e;color:#fff;font:600 14px/1.3 system-ui,sans-serif;text-align:center;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px">📡 Sin conexión a Internet. Los cambios no se guardarán hasta que vuelva la señal.</div>
+<script>(function(){var b=document.getElementById('nxOff');function u(){b.style.display=navigator.onLine?'none':'block'}addEventListener('online',u);addEventListener('offline',u);u()})()</script>
 </body></html>

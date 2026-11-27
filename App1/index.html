@@ -122,7 +122,7 @@ const DB=[{title:'🔥 Envío a mitad de precio',body:'Este fin de semana en Cua
 const api={
  async comms(){return live?(await sb.from('communities').select('name').order('name')).data.map(x=>x.name):[...new Set(DS.map(s=>s.community))]},
  async stores(c){return live?(await sb.from('stores').select('id,name,description,image_url,lat,lng').eq('community',c).eq('active',true)).data:DS.filter(s=>s.community===c)},
- async prods(id){if(live)return (await sb.from('products_public').select('*').eq('store_id',id)).data;return DP[id].map((p,i)=>({id:id+i,store_id:id,name:p[0],unit:p[1],price:p[2],emoji:p[3]}))},
+ async prods(id){if(live){const r=await sb.from('products_public').select('*').eq('store_id',id);if(r.error){console.error('products_public',r.error);throw r.error}return r.data||[]}return DP[id].map((p,i)=>({id:id+i,store_id:id,name:p[0],unit:p[1],price:p[2],emoji:p[3]}))},
  async banners(){return live?(await sb.from('banners').select('title,body').eq('active',true)).data:DB},
  async settings(){if(!live)return;const{data}=await sb.from('public_settings').select('*');(data||[]).forEach(r=>S.cfg[r.key]=r.value)},
  async km(st){ // distancia POR CALLES (nunca en línea recta)
@@ -173,13 +173,8 @@ async function boot(){await api.settings();realtime();if(live)api.orders().then(
  if(live){const{data:u}=await sb.auth.getUser();const{data:p}=await sb.from('profiles').select('*').eq('id',u.user.id).single();S.me=p;
   if(p.home_lat)S.home={lat:p.home_lat,lng:p.home_lng}}
  S.me&&S.home?go('comm'):go('loc')}
-async function testLogin(){const t=N.TEST,e=t.client+'@nexora.app';
- let r=await sb.auth.signInWithPassword({email:e,password:t.pass});
- if(r.error)r=await sb.auth.signUp({email:e,password:t.pass,options:{data:{phone:t.client,full_name:'Cliente Prueba',role:'client'}}});
- if(r.error||!r.data.session){alert('No se pudo entrar con la cuenta de prueba. Revisa que "Confirm email" esté desactivado en Supabase.');return false}return true}
-async function demo(){S.isDemo=true;
- if(live){if(await testLogin())await boot();return}
- LS={};S.me={full_name:'Cliente Demo'};S.home=JSON.parse(localStorage.getItem('nx_home')||'null');api.settings();S.home?go('comm'):go('loc')}
+async function demo(){if(!N.DEMO||live)return;S.isDemo=true;
+  LS={};S.me={full_name:'Cliente Demo'};S.home=JSON.parse(localStorage.getItem('nx_home')||'null');api.settings();S.home?go('comm'):go('loc')}
 async function logout(){if(live)await sb.auth.signOut();LS=null;S={...S,me:null,home:null,cart:{},isDemo:false,kmc:{},fq:{}};go('welcome')}
 function saveLoc(){const hc=$('homeComm').value.trim();if(hc.length<3)return $('locErr').textContent='Escribe el nombre de tu comunidad';$('locErr').textContent='Obteniendo ubicación…';
  navigator.geolocation.getCurrentPosition(async p=>{S.home={lat:p.coords.latitude,lng:p.coords.longitude};S.kmc={};S.fq={};
@@ -194,7 +189,9 @@ async function openComm(c){S.comm=c;$('stTitle').textContent=c;go('stores');
  $('storeList').innerHTML=st.length?st.map(s=>`<div class="card" onclick="openStore('${s.id}')"><div class="im">${s.image_url?`<img src="${esc(s.image_url)}">`:s.emoji||'🏪'}</div><div><h3>${esc(s.name)}</h3><p>${esc(s.description||'')}</p><div class="sf" id="sf-${s.id}"></div></div></div>`).join(''):'<p class="sub">No hay tiendas en esta comunidad todavía.</p>';
  st.forEach(s=>feeFor([s]).then(f=>{const e=$('sf-'+s.id);if(e)e.textContent=f?'🛵 Envío a tu casa: '+money(f.fee):''}))}
 async function openStore(id){S.store=S.stores.find(s=>s.id===id);$('spTitle').textContent=S.store.name;go('store');
- const p=await api.prods(id);S.prods=Object.assign(S.prods||{},Object.fromEntries(p.map(x=>[x.id,{...x,store:S.store}])));
+ $('prodList').innerHTML='<p class="sub">Cargando productos…</p>';let p;try{p=await api.prods(id)}catch(e){$('prodList').innerHTML='<p class="sub">No se pudieron cargar los productos. Cierra la app y ábrela de nuevo.</p>';return}
+ if(!p.length){$('prodList').innerHTML='<p class="sub">Esta tienda aún no tiene productos disponibles.</p>';cartUI();return}
+ S.prods=Object.assign(S.prods||{},Object.fromEntries(p.map(x=>[x.id,{...x,store:S.store}])));
  $('prodList').innerHTML=p.map(x=>`<div class="card" style="cursor:default"><div class="im">${x.image_url?`<img src="${esc(x.image_url)}">`:x.emoji||'📦'}</div><div><h3>${esc(x.name)}</h3><p>${money(x.price)} por ${esc(x.unit)}</p></div>
   <div class="q"><button class="m" onclick="chg('${x.id}',-1)">−</button><b id="q${x.id}">${S.cart[x.id]||0}</b><button onclick="chg('${x.id}',1)">+</button></div></div>`).join('');cartUI();feeChip('feeStore',S.store)}
 const step=p=>/kilo|kg/i.test(p.unit)?0.5:1;
@@ -250,7 +247,7 @@ Object.assign(api,{
  async msgs(id){if(!live)return DM[id]||[];return((await sb.from('messages').select('*').eq('order_id',id).order('created_at')).data||[]).map(m=>({mine:m.sender_id===S.me.id,body:m.body}))},
  async send(id,b){if(live)return sb.from('messages').insert({order_id:id,sender_id:S.me.id,body:b});
   (DM[id]=DM[id]||[]).push({mine:true,body:b});setTimeout(()=>{DM[id].push({mine:false,body:['Voy en camino 🛵','Llego en unos 10 minutos','Listo, ya recogí tu pedido']["voy".length%3]});if($('s-chat').classList.contains('on'))loadChat()},1500)},
- async cancel(id){if(live)await sb.rpc('cancel_order',{p_id:id});else{const o=DO.find(x=>x.id===id);if(o&&o.status==='new')o.status='cancelled'}}});
+ async cancel(id){if(live){const{data,error}=await sb.rpc('cancel_order',{p_id:id});if(error)throw error;return data}else{const o=DO.find(x=>x.id===id);if(o&&o.status==='new')o.status='cancelled'}}});
 function realtime(){if(!live||realtimeOn)return;realtimeOn=true;
  sb.channel('nx-o').on('postgres_changes',{event:'*',schema:'public',table:'orders'},refresh).subscribe();
  sb.channel('nx-m').on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},p=>{if(p.new.order_id===S.cur&&$('s-chat').classList.contains('on'))loadChat()}).subscribe()}
@@ -272,7 +269,7 @@ async function renderOrder(){S.orders=await api.orders();const o=S.orders.find(x
  ${o.status==='delivered'?`<div class="paid">✅ <b>Pagado · ¡Muchas gracias por tu compra!</b><br>El repartidor confirmó que recibió ${money(tot)}.</div>`:o.status==='cancelled'?'':`<div class="note">💵 Paga <b>${money(tot)}</b> en efectivo al repartidor cuando llegue (${money(tot-o.delivery_fee)} de productos + ${money(o.delivery_fee)} del repartidor).</div>`}
  ${['accepted','picked'].includes(o.status)?`<button class="btn" onclick="openChat()">💬 Chatear con el repartidor ${pid(o.driver_pid)}</button>`:''}
  ${o.status==='new'?`<button class="btn l" onclick="cancelOrd()">Cancelar pedido</button>`:''}${supportHTML()}`}
-async function cancelOrd(){if(!confirm('¿Cancelar este pedido?'))return;await api.cancel(S.cur);renderOrder()}
+async function cancelOrd(){if(!confirm('¿Cancelar este pedido?'))return;try{const r=await api.cancel(S.cur);if(r&&r!=='ok'&&r!=='ya_cancelado')alert({ya_en_camino:'El repartidor ya recogió tu pedido y no se puede cancelar.',no_existe:'No encontramos ese pedido.'}[r]||'No se pudo cancelar el pedido.')}catch(e){alert('No se pudo cancelar. Revisa tu conexión e inténtalo otra vez.')}renderOrder()}
 function supportHTML(){const n=String(S.cfg.support_phone||'').replace(/\D/g,'');
  return n?`<a class="btn l" href="tel:+${n}">📞 Llamar a soporte</a><a class="btn l" href="https://wa.me/${n}" target="_blank" rel="noopener">💬 Mensaje a soporte</a>`:`<div class="note">🛟 Soporte estará disponible muy pronto.</div>`}
 async function openChat(){const o=S.orders.find(x=>x.id===S.cur);$('chTitle').textContent='Repartidor '+pid(o.driver_pid);go('chat');await loadChat()}
@@ -288,6 +285,8 @@ if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 if(live)sb.auth.getSession().then(({data})=>{if(data.session)boot()});
 </script><div id="nxMode" style="display:none;position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:99999;background:#ffc233;color:#3a2e00;font:700 12px system-ui;padding:5px 14px;border-radius:20px;box-shadow:0 2px 10px #0004;pointer-events:none;white-space:nowrap"></div>
 <script>(function(){var e=document.getElementById('nxMode'),N=window.NEXORA||{},live=!!(N.SUPABASE_URL&&N.SUPABASE_ANON_KEY);
-function t(){var m='';if(!live)m='⚠️ MODO EJEMPLO · datos falsos, no se guarda nada';else try{if(String(S.me.phone||'').indexOf('555000000')===0)m='🧪 CUENTA DE PRUEBA'}catch(x){}
+function t(){var m='';if(!live)m='⚠️ MODO EJEMPLO · datos falsos, no se guarda nada';
 e.textContent=m;e.style.display=m?'block':'none'}t();setInterval(t,1500)})()</script>
+<div id="nxOff" style="display:none;position:fixed;left:0;right:0;top:0;z-index:99999;background:#b3261e;color:#fff;font:600 14px/1.3 system-ui,sans-serif;text-align:center;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px">📡 Sin conexión a Internet. Los cambios no se guardarán hasta que vuelva la señal.</div>
+<script>(function(){var b=document.getElementById('nxOff');function u(){b.style.display=navigator.onLine?'none':'block'}addEventListener('online',u);addEventListener('offline',u);u()})()</script>
 </body></html>

@@ -166,17 +166,8 @@ async function auth(){const ph=$('phone').value.replace(/\D/g,''),pw=$('pin').va
 async function boot(){await api.settings();const{data:u}=await sb.auth.getUser();const{data:p}=await sb.from('profiles').select('*').eq('id',u.user.id).single();
  if(p.role!=='seller'){await sb.auth.signOut();go('auth','log');return $('err').textContent='Este correo no es de un negocio. Usa otro correo.'}
  S.me=p;S.store=await api.store();S.store?(await loadAll(),go('home')):openSetup()}
-async function testLogin(){const t=N.TEST,e=t.seller+'@nexora.app';
- let r=await sb.auth.signInWithPassword({email:e,password:t.pass});
- if(r.error)r=await sb.auth.signUp({email:e,password:t.pass,options:{data:{phone:t.seller,full_name:'Vendedor Prueba',role:'seller'}}});
- if(r.error||!r.data.session){alert('No se pudo entrar con la cuenta de prueba. Revisa que "Confirm email" esté desactivado en Supabase.');return false}return true}
-async function demo(){S.isDemo=true;
- if(live){if(!await testLogin())return;const{data:u}=await sb.auth.getUser();
-  const{data:ex}=await sb.from('stores').select('id').eq('owner_id',u.user.id).maybeSingle();
-  if(!ex){const{data:st}=await sb.from('stores').insert({owner_id:u.user.id,name:'Verdulería de Prueba',community:'Cuautempan',description:'Negocio de prueba para revisar Nexora',lat:19.9,lng:-98.2}).select().single();
-   if(st)await sb.from('products').insert([['Jitomate',15,'kilo'],['Aguacate',60,'kilo'],['Cilantro',3,'montón'],['Cebolla',22,'kilo']].map(x=>({store_id:st.id,name:x[0],price:x[1],unit:x[2]})))}
-  return boot()}
-S.me={id:'demo',full_name:'Vendedor Demo',public_id:1001};
+async function demo(){if(!N.DEMO||live)return;S.isDemo=true;
+ S.me={id:'demo',full_name:'Vendedor Demo',public_id:1001};
  S.store={id:'ds',name:'Verdulería Doña Mary',community:'Cuautempan',description:'Frutas y verduras frescas todos los días',accepts_cash:true,accepts_card:false,approved:true,lat:19.9,lng:-98.2};
  S.prods=[['Jitomate',15,'kilo','🍅'],['Aguacate',60,'kilo','🥑'],['Cilantro',3,'montón','🌿'],['Cebolla',22,'kilo','🧅']].map((p,i)=>({id:'p'+i,name:p[0],price:p[1],unit:p[2],emoji:p[3],available:true}));
  S.orders=[{id:'o1',no:4821,status:'accepted',created_at:new Date(Date.now()-600000).toISOString(),client_name:'Anita Vasquez Lopes',client_pid:1002,driver_pid:2,items:[{name:'Jitomate',qty:1,price:15},{name:'Cilantro',qty:2,price:3}],amount:21,pay_status:'pending',pay_method:'cash'},
@@ -210,7 +201,7 @@ async function saveStore(){const comm=norm($('sComm').value),name=$('sName').val
 async function loadAll(){S.prods=await api.prods();await loadOrders();renderHome()}
 function tab(t){S.t=t;['prods','orders','store'].forEach(x=>$('tab-'+x).style.display=x===t?'block':'none');document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$('fab').style.display=t==='prods'?'block':'none';scrollTo(0,0)}
 function renderHome(){const s=S.store;$('hName').textContent=s.name;$('hId').textContent='Negocio '+pid(S.me.public_id||0);
- $('hWarn').innerHTML=s.approved?'':'<div class="note">⏳ Tu negocio está en revisión. Cuando sea aprobado, tus clientes podrán verlo.</div>';
+ $('hWarn').innerHTML=s.approved?'':'<div class="note">⛔ Nexora suspendió tu negocio temporalmente y tus clientes no pueden verlo. Comunícate con soporte.</div>';
  $('tab-prods').innerHTML=S.prods.length?S.prods.map(p=>`<div class="card"><div class="fx"><div class="im">${imgTag(p.image_url,p.emoji||'📦')}</div><div style="flex:1"><h3>${esc(p.name)}</h3><p>${money(p.price)} por ${esc(p.unit)}</p></div></div>
   <div class="row" style="margin-top:8px"><button class="sw ${p.available?'':'off'}" onclick="toggle('${p.id}',${!p.available})">${p.available?'● Disponible':'○ Agotado'}</button><span><button class="sw" onclick="openProd('${p.id}')">Editar</button> <button class="sw off" onclick="delProd('${p.id}')">Borrar</button></span></div></div>`).join(''):'<div class="card" style="text-align:center;padding:30px"><div style="font-size:50px">🏷️</div><h3>Aún no publicas nada</h3><p>Toca “Publicar producto” para empezar a vender.</p></div>';
  renderOrders();renderStore();tab(S.t)}
@@ -222,7 +213,7 @@ async function openProd(id){S.pEdit=id?S.prods.find(p=>p.id===id):null;const p=S
  const u=p.unit||'pieza',inList=UN.includes(u);$('pUnit').value=inList?'':u;S.unit=inList?u:'';
  $('uChips').innerHTML=UN.map(x=>`<b class="${x===S.unit?'on':''}" onclick="pickUnit(this,'${x}')">${x}</b>`).join('');
  $('pPrev').innerHTML=imgTag(S.pUrl,p.emoji||'📦');$('sheet').classList.add('on');
- if(!S.libLoaded){S.libLoaded=true;try{S.lib=await(await fetch('library/library.json')).json()}catch(e){S.lib=[]}}$('libBtn').style.display=S.lib.length?'block':'none'}
+ if(!S.libLoaded){S.libLoaded=true;S.lib=[];try{if(live){const{data}=await sb.from('image_library').select('name,url').eq('active',true).order('name');S.lib=data||[]}}catch(e){}if(!S.lib.length){try{S.lib=await(await fetch('library/library.json')).json()}catch(e){S.lib=[]}}}$('libBtn').style.display=S.lib.length?'block':'none'}
 function pickUnit(el,u){S.unit=u;$('pUnit').value='';document.querySelectorAll('#uChips b').forEach(b=>b.classList.toggle('on',b===el))}
 $('pUnit').oninput=()=>{if($('pUnit').value){S.unit='';document.querySelectorAll('#uChips b').forEach(b=>b.classList.remove('on'))}};
 function closeSheet(){$('sheet').classList.remove('on')}
@@ -265,6 +256,8 @@ if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 if(live)sb.auth.getSession().then(({data})=>{if(data.session)boot()});
 </script><div id="nxMode" style="display:none;position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:99999;background:#ffc233;color:#3a2e00;font:700 12px system-ui;padding:5px 14px;border-radius:20px;box-shadow:0 2px 10px #0004;pointer-events:none;white-space:nowrap"></div>
 <script>(function(){var e=document.getElementById('nxMode'),N=window.NEXORA||{},live=!!(N.SUPABASE_URL&&N.SUPABASE_ANON_KEY);
-function t(){var m='';if(!live)m='⚠️ MODO EJEMPLO · datos falsos, no se guarda nada';else try{if(String(S.me.phone||'').indexOf('555000000')===0)m='🧪 CUENTA DE PRUEBA'}catch(x){}
+function t(){var m='';if(!live)m='⚠️ MODO EJEMPLO · datos falsos, no se guarda nada';
 e.textContent=m;e.style.display=m?'block':'none'}t();setInterval(t,1500)})()</script>
+<div id="nxOff" style="display:none;position:fixed;left:0;right:0;top:0;z-index:99999;background:#b3261e;color:#fff;font:600 14px/1.3 system-ui,sans-serif;text-align:center;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px">📡 Sin conexión a Internet. Los cambios no se guardarán hasta que vuelva la señal.</div>
+<script>(function(){var b=document.getElementById('nxOff');function u(){b.style.display=navigator.onLine?'none':'block'}addEventListener('online',u);addEventListener('offline',u);u()})()</script>
 </body></html>
