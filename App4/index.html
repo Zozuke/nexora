@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="es"><head>
 <meta name="robots" content="noindex,nofollow"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#06281a"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#06281a"><link rel="manifest" href="manifest.json"><script src="install.js"></script><link rel="apple-touch-icon" href="icon-192.png">
 <title>Nexora Admin</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -99,6 +99,7 @@ td{padding:10px 12px;border-top:1px solid #edf3ef;vertical-align:middle}tr.c{cur
   <label class="f">Contraseña</label><input id="lPw" type="password" autocomplete="current-password" placeholder="••••••••">
   <div class="err" id="lErr"></div>
   <button class="btn w" id="lGo">Entrar</button>
+  <button class="btn w nx-inst" type="button" style="margin-top:8px;background:#fff;color:#10281d;border:2px solid #dbe7df" onclick="inst()">📲 Instalar la app</button>
   <button class="btn y w hide" id="lDemo"></button>
   <p class="mt" style="margin-top:16px;line-height:1.5" id="lHelp"></p>
  </div></div>
