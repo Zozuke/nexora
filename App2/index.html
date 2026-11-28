@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#06281a"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#06281a"><link rel="manifest" href="manifest.json"><script src="install.js"></script><link rel="apple-touch-icon" href="icon-192.png">
 <title>Nexora Business</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
@@ -51,6 +51,7 @@ input,textarea{width:100%;padding:15px;border:2px solid #dbe7df;border-radius:14
  <div><div class="slide" id="sl"></div><div class="dots" id="dots"></div>
  <button class="btn" onclick="go('auth','reg')">Registrar mi negocio</button>
  <button class="btn o" onclick="go('auth','log')">Ya tengo cuenta</button>
+ <button class="btn l nx-inst" onclick="inst()">📲 Instalar la app</button>
  <button class="btn demo" id="demoBtn" style="display:none" onclick="demo()">🧪 Entrar en modo prueba</button></div>
 </div></section>
 
@@ -112,7 +113,6 @@ const ago=d=>{const m=Math.round((Date.now()-new Date(d))/60000);return m<1?'aho
 const live=!!(N.SUPABASE_URL&&N.SUPABASE_ANON_KEY),sb=live?supabase.createClient(N.SUPABASE_URL,N.SUPABASE_ANON_KEY):null;
 let S={me:null,store:null,prods:[],orders:[],cfg:{card_enabled:false,support_phone:''},isDemo:false,t:'prods',sImg:null,loc:null,pImg:null,pEdit:null,lib:[]},poll=null,lastN=0,installEv=null;
 if(N.DEMO)$('demoBtn').style.display='block';
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEv=e});
 const UN=['pieza','kilo','medio kilo','montón','litro','docena','caja','paquete','bolsa'];
 // ---------- datos ----------
 const api={
@@ -249,9 +249,8 @@ function renderStore(){const s=S.store,pm=s.accepts_card&&s.accepts_cash?'both':
  <div class="chips"><b class="${pm==='cash'?'on':''}" onclick="setPay('cash')">💵 Efectivo</b><b class="${pm==='card'?'on':''} ${ok?'':'dis'}" onclick="setPay('card')">💳 Tarjeta</b><b class="${pm==='both'?'on':''} ${ok?'':'dis'}" onclick="setPay('both')">Ambos</b></div>
  <div class="note">${ok?'':'💳 El pago con tarjeta estará disponible próximamente. '}Con efectivo, el repartidor te paga al recoger tus productos. Con tarjeta, Nexora te paga cuando el cliente pague al repartidor.</div>
  ${sup?`<a class="btn l" href="tel:+${sup}">📞 Llamar a soporte</a><a class="btn l" href="https://wa.me/${sup}" target="_blank" rel="noopener">💬 Mensaje a soporte</a>`:'<div class="note">🛟 Soporte estará disponible muy pronto.</div>'}
- <button class="btn l" onclick="inst()">📲 Instalar Nexora Business</button><button class="btn l red" onclick="logout()">Cerrar sesión</button>`}
+ <button class="btn l nx-inst" onclick="inst()">📲 Instalar Nexora Business</button><button class="btn l red" onclick="logout()">Cerrar sesión</button>`}
 async function setPay(m){const row={accepts_cash:m!=='card',accepts_card:m!=='cash'};try{S.store=await api.saveStore(row);renderStore();renderOrders()}catch(e){alert('No se pudo guardar')}}
-function inst(){if(installEv){installEv.prompt();installEv=null}else alert('Abre el menú del navegador y elige "Agregar a pantalla de inicio" o "Instalar app".')}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 if(live)sb.auth.getSession().then(({data})=>{if(data.session)boot()});
 </script><div id="nxMode" style="display:none;position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:99999;background:#ffc233;color:#3a2e00;font:700 12px system-ui;padding:5px 14px;border-radius:20px;box-shadow:0 2px 10px #0004;pointer-events:none;white-space:nowrap"></div>
